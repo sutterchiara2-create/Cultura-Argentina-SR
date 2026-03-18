@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin · Cultura Argentina</title>
+    <style>
+        :root {
+            --celeste: #6fb6d6;
+            --celeste-oscuro: #5a9ec0;
+            --blanco: #ffffff;
+            --dorado: #d4a017;
+            --dorado-oscuro: #b88a12;
+            --gris: #333333;
+            --gris-claro: #f5f5f5;
+            --rojo: #e74c3c;
+            --verde: #27ae60;
+        }
+        * { margin:0; padding:0; box-sizing:border-box; font-family:'Segoe UI',sans-serif; }
+        body { background:linear-gradient(135deg, var(--celeste) 0%, #4a8eb0 100%); min-height:100vh; padding:20px; }
+        .container { max-width:1400px; margin:0 auto; }
+        .header { background:var(--blanco); border-radius:20px; padding:25px; margin-bottom:25px; display:flex; align-items:center; justify-content:space-between; }
+        .header-logo { display:flex; align-items:center; gap:15px; }
+        .header-logo img { width:60px; }
+        .finalizar-btn { background:var(--dorado); color:white; border:none; padding:15px 30px; border-radius:50px; font-weight:bold; cursor:pointer; }
+        .nuevo-producto { background:white; border-radius:20px; padding:25px; margin-bottom:25px; }
+        .grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:20px; }
+        .campo { margin-bottom:15px; }
+        .campo label { display:block; margin-bottom:5px; font-weight:bold; }
+        .campo input, .campo textarea, .campo select { width:100%; padding:10px; border:1px solid #ccc; border-radius:10px; }
+        .agregar-btn { background:var(--verde); color:white; border:none; padding:15px; border-radius:50px; width:100%; max-width:300px; margin:0 auto; display:block; cursor:pointer; }
+        .productos-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(350px,1fr)); gap:20px; margin-top:20px; }
+        .producto-card { background:white; border-radius:20px; padding:20px; }
+        .producto-header { display:flex; justify-content:space-between; border-bottom:2px solid var(--dorado); padding-bottom:10px; margin-bottom:15px; }
+        .stock-badge { padding:5px 10px; border-radius:50px; color:white; font-size:12px; }
+        .stock-badge.disponible { background:var(--verde); }
+        .stock-badge.agotado { background:var(--rojo); }
+        .botones-accion { display:flex; gap:10px; margin-top:15px; }
+        .btn-guardar { background:var(--celeste); color:white; border:none; padding:10px; border-radius:50px; flex:1; cursor:pointer; }
+        .btn-eliminar { background:var(--rojo); color:white; border:none; padding:10px; border-radius:50px; flex:1; cursor:pointer; }
+        .toast { position:fixed; bottom:30px; left:50%; transform:translateX(-50%) translateY(100px); background:var(--gris); color:white; padding:15px 30px; border-radius:50px; opacity:0; transition:0.3s; }
+        .toast.mostrar { transform:translateX(-50%) translateY(0); opacity:1; }
+        .categoria-nueva { display:none; margin-top:10px; }
+        .categoria-nueva.mostrar { display:block; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div class="header-logo">
+                <img src="Logo.png" alt="Logo">
+                <div>
+                    <h1>Panel Administrativo</h1>
+                    <p>Gestioná los productos</p>
+                </div>
+            </div>
+            <button class="finalizar-btn" id="finalizarBtn">✅ FINALIZAR EDICIÓN</button>
+        </div>
+
+        <div class="nuevo-producto">
+            <h2>➕ Agregar Producto</h2>
+            <div class="grid-2">
+                <div>
+                    <div class="campo">
+                        <label>📦 Nombre</label>
+                        <input type="text" id="nuevoNombre" placeholder="Ej: Mate Imperial Negro">
+                    </div>
+                    
+                    <div class="campo">
+                        <label>🏷️ Categoría</label>
+                        <select id="selectCategoria">
+                            <option value="Mate Imperial">Mate Imperial</option>
+                            <option value="Mate Camionero">Mate Camionero</option>
+                            <option value="Termos">Termos</option>
+                            <option value="Bombillas">Bombillas</option>
+                            <option value="Canastas">Canastas</option>
+                            <option value="Sets">Sets</option>
+                            <option value="nueva">➕ Crear nueva categoría</option>
+                        </select>
+                    </div>
+
+                    <div class="campo categoria-nueva" id="nuevaCategoriaContainer">
+                        <label>Nueva categoría</label>
+                        <input type="text" id="nuevaCategoriaInput" placeholder="Ej: Mates de madera">
+                    </div>
+
+                    <div class="campo">
+                        <label>💰 Precio</label>
+                        <input type="number" id="nuevoPrecio" value="0" min="0">
+                    </div>
+                    <div class="campo">
+                        <label>📊 Stock</label>
+                        <input type="number" id="nuevoStock" value="1" min="0">
+                    </div>
+                </div>
+                <div>
+                    <div class="campo">
+                        <label>📝 Descripción</label>
+                        <textarea id="nuevaDescripcion" placeholder="Descripción del producto..."></textarea>
+                    </div>
+                    <div class="campo">
+                        <label>🖼️ Imágenes</label>
+                        <textarea id="nuevasImagenes" placeholder="imagen1.png&#10;imagen2.png"></textarea>
+                    </div>
+                </div>
+            </div>
+            <button class="agregar-btn" id="agregarProductoBtn">➕ AGREGAR PRODUCTO</button>
+        </div>
+
+        <h2 style="color:white;">📋 Productos</h2>
+        <div id="productosContainer" class="productos-grid"></div>
+    </div>
+    <div id="toast" class="toast">✅ Guardado</div>
+
+    <script>
+        const STORAGE_KEY = 'productos';
+        const VERSION_KEY = 'productos_version';
+        
+        // ============================================
+        // CARGAR PRODUCTOS
+        // ============================================
+        let productos = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+
+        // Si no hay productos, crear los iniciales
+        if (productos.length === 0) {
+            productos = [
+                {
+                    categoria: "Mate Imperial",
+                    nombre: "Imperial económico + bombilla",
+                    precio: 18000,
+                    stock: 5,
+                    descripcion: "Mate imperial económico",
+                    imagenes: ["imperial-economico-1.png"]
+                },
+                {
+                    categoria: "Mate Imperial",
+                    nombre: "Imperial premium + bombilla",
+                    precio: 28000,
+                    stock: 5,
+                    descripcion: "Mate imperial premium",
+                    imagenes: ["imperial-premium-1.png"]
+                },
+                {
+                    categoria: "Mate Camionero",
+                    nombre: "Camionero de algarrobo + bombilla",
+                    precio: 20000,
+                    stock: 5,
+                    descripcion: "Mate camionero",
+                    imagenes: ["camionero-algarrobo-1.png"]
+                }
+            ];
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(productos));
+            localStorage.setItem(VERSION_KEY, Date.now().toString());
+        }
+
+        const toast = document.getElementById('toast');
+        const selectCategoria = document.getElementById('selectCategoria');
+        const nuevaCategoriaContainer = document.getElementById('nuevaCategoriaContainer');
+
+        // Mostrar/ocultar campo de nueva categoría
+        selectCategoria.addEventListener('change', () => {
+            if (selectCategoria.value === 'nueva') {
+                nuevaCategoriaContainer.classList.add('mostrar');
+            } else {
+                nuevaCategoriaContainer.classList.remove('mostrar');
+            }
+        });
+
+        function mostrarToast(mensaje) {
+            toast.textContent = mensaje;
+            toast.classList.add('mostrar');
+            setTimeout(() => toast.classList.remove('mostrar'), 2000);
+        }
+
+        function guardarTodo() {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(productos));
+            localStorage.setItem(VERSION_KEY, Date.now().toString());
+            mostrarToast('✅ Guardado');
+        }
+
+        function renderizarProductos() {
+            const container = document.getElementById('productosContainer');
+            container.innerHTML = '';
+
+            // Actualizar select de categorías
+            const categoriasExistentes = [...new Set(productos.map(p => p.categoria))].sort();
+            selectCategoria.innerHTML = '';
+            categoriasExistentes.forEach(cat => {
+                const option = document.createElement('option');
+                option.value = cat;
+                option.textContent = cat;
+                selectCategoria.appendChild(option);
+            });
+            // Agregar opción de nueva categoría
+            const optionNueva = document.createElement('option');
+            optionNueva.value = 'nueva';
+            optionNueva.textContent = '➕ Crear nueva categoría';
+            selectCategoria.appendChild(optionNueva);
+
+            productos.forEach((producto, index) => {
+                const card = document.createElement('div');
+                card.className = 'producto-card';
+                
+                const stockBadge = producto.stock > 0 
+                    ? `<span class="stock-badge disponible">Stock: ${producto.stock}</span>`
+                    : `<span class="stock-badge agotado">AGOTADO</span>`;
+
+                card.innerHTML = `
+                    <div class="producto-header">
+                        <h3>${producto.nombre}</h3>
+                        ${stockBadge}
+                    </div>
+                    <div class="campo"><label>Categoría</label><input type="text" class="edit-categoria" value="${producto.categoria}"></div>
+                    <div class="campo"><label>Nombre</label><input type="text" class="edit-nombre" value="${producto.nombre}"></div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                        <div class="campo"><label>Precio</label><input type="number" class="edit-precio" value="${producto.precio}"></div>
+                        <div class="campo"><label>Stock</label><input type="number" class="edit-stock" value="${producto.stock}"></div>
+                    </div>
+                    <div class="campo"><label>Descripción</label><textarea class="edit-desc">${producto.descripcion}</textarea></div>
+                    <div class="campo"><label>Imágenes</label><textarea class="edit-imagenes">${producto.imagenes ? producto.imagenes.join('\n') : ''}</textarea></div>
+                    <div class="botones-accion">
+                        <button class="btn-guardar" onclick="guardarProducto(${index})">💾 Guardar</button>
+                        <button class="btn-eliminar" onclick="eliminarProducto(${index})">🗑️ Eliminar</button>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        // ============================================
+        // FUNCIONES DE PRODUCTOS
+        // ============================================
+        window.guardarProducto = function(index) {
+            const card = document.querySelectorAll('.producto-card')[index];
+            
+            productos[index] = {
+                categoria: card.querySelector('.edit-categoria').value,
+                nombre: card.querySelector('.edit-nombre').value,
+                precio: parseFloat(card.querySelector('.edit-precio').value),
+                stock: parseInt(card.querySelector('.edit-stock').value),
+                descripcion: card.querySelector('.edit-desc').value,
+                imagenes: card.querySelector('.edit-imagenes').value.split('\n').filter(s => s.trim())
+            };
+
+            guardarTodo();
+        };
+
+        window.eliminarProducto = function(index) {
+            if (confirm('¿Eliminar?')) {
+                productos.splice(index, 1);
+                guardarTodo();
+                renderizarProductos();
+            }
+        };
+
+        // ============================================
+        // AGREGAR PRODUCTO NUEVO (CORREGIDO)
+        // ============================================
+        document.getElementById('agregarProductoBtn').addEventListener('click', () => {
+            const nombre = document.getElementById('nuevoNombre').value.trim();
+            let categoria = selectCategoria.value;
+            const nuevaCategoria = document.getElementById('nuevaCategoriaInput').value.trim();
+            const precio = parseFloat(document.getElementById('nuevoPrecio').value);
+            const stock = parseInt(document.getElementById('nuevoStock').value);
+            const descripcion = document.getElementById('nuevaDescripcion').value.trim();
+            const imagenes = document.getElementById('nuevasImagenes').value.split('\n').filter(s => s.trim());
+
+            // Si seleccionó nueva categoría, usar ese valor
+            if (categoria === 'nueva') {
+                if (!nuevaCategoria) {
+                    alert('Escribí el nombre de la nueva categoría');
+                    return;
+                }
+                categoria = nuevaCategoria;
+            }
+
+            if (!nombre || !categoria) {
+                alert('Completá nombre y categoría');
+                return;
+            }
+
+            if (precio <= 0) {
+                alert('El precio debe ser mayor a 0');
+                return;
+            }
+
+            productos.push({
+                categoria,
+                nombre,
+                precio,
+                stock,
+                descripcion: descripcion || 'Sin descripción',
+                imagenes: imagenes.length ? imagenes : ['https://via.placeholder.com/300']
+            });
+
+            guardarTodo();
+            renderizarProductos();
+            
+            // Limpiar formulario
+            document.getElementById('nuevoNombre').value = '';
+            document.getElementById('nuevoPrecio').value = '0';
+            document.getElementById('nuevoStock').value = '1';
+            document.getElementById('nuevaDescripcion').value = '';
+            document.getElementById('nuevasImagenes').value = '';
+            document.getElementById('nuevaCategoriaInput').value = '';
+            selectCategoria.value = 'Mate Imperial';
+            nuevaCategoriaContainer.classList.remove('mostrar');
+        });
+
+        // ============================================
+        // FINALIZAR EDICIÓN
+        // ============================================
+        document.getElementById('finalizarBtn').addEventListener('click', () => {
+            guardarTodo();
+            window.location.href = 'index.html';
+        });
+
+        renderizarProductos();
+    </script>
+</body>
+</html>
